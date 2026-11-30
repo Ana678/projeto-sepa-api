@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: sepa-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sepa
+      POSTGRES_USER: sepa
+      POSTGRES_PASSWORD: sepa_dev
+    ports:
+      - "5433:5432"
+    volumes:
+      - sepa-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sepa -d sepa"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  sepa-postgres-data:
