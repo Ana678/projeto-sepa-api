@@ -1,0 +1,13 @@
+package br.ufrn.imd.sepa.enums;
+
+public enum Desfecho {
+    EM_ATENDIMENTO,
+    DESISTENCIA,
+    PERDA_DE_VAGA_POR_FALTAS,
+    ENCERRADO_ALTA,
+    ENCAMINHADO_INTERNO,
+    ENCAMINHADO_EXTERNO,
+    LISTA_DE_ESPERA,
+    SUSPENSO,
+    SEGUE_NO_PROXIMO_ANO
+}
