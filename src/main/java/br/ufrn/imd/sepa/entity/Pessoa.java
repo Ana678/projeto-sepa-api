@@ -1,5 +1,6 @@
 package br.ufrn.imd.sepa.entity;
 
+import br.ufrn.imd.sepa.enums.Perfil;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -15,6 +16,11 @@ public class Pessoa {
 
     @Column(unique = true, length = 14)
     private String cpf;
+
+    /** Nulo para quem não usa o sistema (ex.: usuário atendido). */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Perfil perfil;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime criadoEm;
@@ -48,6 +54,14 @@ public class Pessoa {
 
     public void setCpf(String cpf) {
         this.cpf = cpf;
+    }
+
+    public Perfil getPerfil() {
+        return perfil;
+    }
+
+    public void setPerfil(Perfil perfil) {
+        this.perfil = perfil;
     }
 
     public LocalDateTime getCriadoEm() {
