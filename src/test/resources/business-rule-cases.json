@@ -1,0 +1,26 @@
+[
+  {
+    "id": "validate-form-duplicate-dates",
+    "rule": "validate",
+    "scenario": "two sessions in the same line have the same date",
+    "expectedResult": ["lines[0].sessions.date.duplicated"]
+  },
+  {
+    "id": "permission-expired-exception",
+    "rule": "permission",
+    "scenario": "the exception ended before the evaluation date",
+    "expectedResult": ["permission.pendingIssue"]
+  },
+  {
+    "id": "permission-fifteen-day-deadline",
+    "rule": "permission",
+    "scenario": "key withdrawal has not been regularized after the fifteenth day",
+    "expectedResult": ["permission.regularization.deadlineExceeded"]
+  },
+  {
+    "id": "permission-multiple-links",
+    "rule": "permission",
+    "scenario": "a pending issue blocks a person with multiple links",
+    "expectedResult": ["permission.pendingIssue"]
+  }
+]
