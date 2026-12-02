@@ -42,8 +42,17 @@ public class SeedPessoas implements ApplicationRunner {
         Pessoa renato = pessoa("Prof. Renato Sales", Perfil.SUPERVISOR);
 
         vinculo(pessoa("Beatriz Lima", Perfil.ATUANTE), TipoVinculo.QUINTO_ANO, helena, null);
-        vinculo(pessoa("Lucas Andrade", Perfil.ATUANTE), TipoVinculo.QUARTO_ANO, renato, null);
         vinculo(pessoa("Isabela Freire", Perfil.ATUANTE), TipoVinculo.EXTENSAO, renato, "Projeto Acolher");
+
+        // vínculo encerrado no ano passado: some da escolha, mas continua dando nome às fichas antigas
+        Pessoa lucas = pessoa("Lucas Andrade", Perfil.ATUANTE);
+        vinculo(lucas, TipoVinculo.EXTENSAO, helena, "Projeto Escuta Ativa", LocalDate.of(2025, 3, 3), LocalDate.of(2025, 12, 19));
+        vinculo(lucas, TipoVinculo.QUARTO_ANO, renato, null);
+
+        // duplo vínculo: estágio e extensão, cada um com seu supervisor e sua ficha
+        Pessoa livia = pessoa("Lívia Torres", Perfil.ATUANTE);
+        vinculo(livia, TipoVinculo.QUARTO_ANO, helena, null);
+        vinculo(livia, TipoVinculo.EXTENSAO, renato, "Projeto Acolher");
 
         pessoa("Joana Ribeiro", Perfil.REGISTRO);
         pessoa("Carlos Mendes", Perfil.RECEPCAO);
@@ -60,12 +69,17 @@ public class SeedPessoas implements ApplicationRunner {
     }
 
     private void vinculo(Pessoa atuante, TipoVinculo tipo, Pessoa supervisor, String projeto) {
+        vinculo(atuante, tipo, supervisor, projeto, INICIO_DO_ANO, null);
+    }
+
+    private void vinculo(Pessoa atuante, TipoVinculo tipo, Pessoa supervisor, String projeto, LocalDate inicio, LocalDate fim) {
         Vinculo v = new Vinculo();
         v.setPessoa(atuante);
         v.setTipo(tipo);
         v.setSupervisor(supervisor);
         v.setProjeto(projeto);
-        v.setDataInicio(INICIO_DO_ANO);
+        v.setDataInicio(inicio);
+        v.setDataFim(fim);
         vinculos.save(v);
     }
 }

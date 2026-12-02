@@ -34,3 +34,9 @@ build/
 !.vscode/
 !.vscode/launch.json
 !.vscode/tasks.json
+
+### Arquivos locais de IA e anotações (não versionar) ###
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+/docs/

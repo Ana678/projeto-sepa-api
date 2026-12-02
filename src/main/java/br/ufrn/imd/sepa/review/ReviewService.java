@@ -75,7 +75,7 @@ public class ReviewService {
 
         List<ReviewQueueResponse.NotSubmitted> notSubmitted = links.findBySupervisorIdOrderByPessoaNomeAsc(supervisor.getId())
                 .stream()
-                .filter(link -> activeIn(link, current))
+                .filter(link -> MonthlyFormService.activeIn(link, current))
                 .map(link -> {
                     FichaMensal form = currentByLink.get(link.getId());
                     StatusFicha status = form == null ? null : form.getStatus();
@@ -151,11 +151,6 @@ public class ReviewService {
         event.setDescricao(description);
         event.setOcorridoEm(LocalDateTime.now(clock));
         events.save(event);
-    }
-
-    private static boolean activeIn(Vinculo link, YearMonth month) {
-        return !link.getDataInicio().isAfter(ReferenceMonth.lastDay(month))
-                && (link.getDataFim() == null || !link.getDataFim().isBefore(ReferenceMonth.firstDay(month)));
     }
 
     private static int sessionCount(FichaMensal form) {
