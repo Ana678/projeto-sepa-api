@@ -9,6 +9,9 @@ public final class ReferenceMonth {
     /** A ficha do mês M vence neste dia do mês M+1. */
     public static final int DEADLINE_DAY = 5;
 
+    /** O supervisor valida a ficha do mês M até este dia do mês M+1. */
+    public static final int REVIEW_DEADLINE_DAY = 15;
+
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyy-MM");
 
     private ReferenceMonth() {
@@ -28,6 +31,10 @@ public final class ReferenceMonth {
 
     public static LocalDate deadline(YearMonth month) {
         return month.plusMonths(1).atDay(DEADLINE_DAY);
+    }
+
+    public static LocalDate reviewDeadline(YearMonth month) {
+        return month.plusMonths(1).atDay(REVIEW_DEADLINE_DAY);
     }
 
     /** Até o dia do prazo ainda vale o mês anterior (cuja ficha vence agora); depois, o mês atual. */

@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface VinculoRepository extends JpaRepository<Vinculo, UUID> {
 
     List<Vinculo> findByPessoaIdOrderByDataInicioAsc(UUID pessoaId);
+
+    List<Vinculo> findBySupervisorIdOrderByPessoaNomeAsc(UUID supervisorId);
 }

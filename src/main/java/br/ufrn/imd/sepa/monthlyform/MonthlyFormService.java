@@ -265,7 +265,8 @@ public class MonthlyFormService {
                         .toList());
     }
 
-    private MonthlyFormResponse toResponse(FichaMensal form) {
+    /** Também usado pela tela do supervisor; chamar dentro de uma transação. */
+    public MonthlyFormResponse toResponse(FichaMensal form) {
         YearMonth reference = YearMonth.from(form.getReferencia());
         String reason = form.getJustificativaSemAtendimento();
         List<MonthlyFormResponse.Row> rows = form.getLinhas().stream()
