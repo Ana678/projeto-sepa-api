@@ -76,16 +76,22 @@ public class MonthlyFormService {
         List<FichaMensal> all = forms.findByVinculoPessoaIdOrderByReferenciaDesc(person.getId());
 
         List<MyMonthlyFormsResponse.Link> myLinks = links.findByPessoaIdOrderByDataInicioAsc(person.getId()).stream()
-                .map(link -> new MyMonthlyFormsResponse.Link(
-                        link.getId(),
-                        link.getTipo(),
-                        link.getProjeto(),
-                        link.getSupervisor() == null ? null : link.getSupervisor().getNome(),
-                        all.stream()
-                                .filter(f -> f.getVinculo().getId().equals(link.getId()) && YearMonth.from(f.getReferencia()).equals(current))
-                                .findFirst()
-                                .map(this::toSummary)
-                                .orElse(null)))
+                .map(link -> {
+                    boolean active = activeIn(link, current);
+                    return new MyMonthlyFormsResponse.Link(
+                            link.getId(),
+                            link.getTipo(),
+                            link.getProjeto(),
+                            link.getSupervisor() == null ? null : link.getSupervisor().getNome(),
+                            active,
+                            !active ? null : all.stream()
+                                    .filter(f -> f.getVinculo().getId().equals(link.getId()) && YearMonth.from(f.getReferencia()).equals(current))
+                                    .findFirst()
+                                    .map(this::toSummary)
+                                    .orElse(null));
+                })
+                // ordenação estável: entre os ativos (e entre os inativos) continua a ordem de início
+                .sorted(Comparator.comparing(MyMonthlyFormsResponse.Link::active).reversed())
                 .toList();
 
         return new MyMonthlyFormsResponse(ReferenceMonth.format(current), ReferenceMonth.deadline(current), myLinks,
@@ -96,6 +102,7 @@ public class MonthlyFormService {
     public MonthlyFormResponse get(Pessoa person, UUID linkId, YearMonth reference) {
         Vinculo link = ownedLink(person, linkId);
         checkNotFuture(reference);
+        checkLinkActive(link, reference);
         return forms.findByVinculoIdAndReferencia(link.getId(), ReferenceMonth.firstDay(reference))
                 .map(this::toResponse)
                 .orElseGet(() -> emptyDraft(link, reference));
@@ -105,6 +112,7 @@ public class MonthlyFormService {
     public MonthlyFormResponse save(Pessoa person, UUID linkId, YearMonth reference, SaveMonthlyFormRequest request) {
         Vinculo link = ownedLink(person, linkId);
         checkNotFuture(reference);
+        checkLinkActive(link, reference);
 
         FichaMensal form = forms.findByVinculoIdAndReferencia(link.getId(), ReferenceMonth.firstDay(reference)).orElseGet(() -> {
             FichaMensal created = new FichaMensal();
@@ -163,6 +171,18 @@ public class MonthlyFormService {
     private void checkNotFuture(YearMonth reference) {
         if (reference.isAfter(currentReference())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ainda não é possível preencher a ficha deste mês.");
+        }
+    }
+
+    /** Vínculo no período de um mês é o que pode ter ficha daquele mês (mesma regra da fila do supervisor). */
+    public static boolean activeIn(Vinculo link, YearMonth month) {
+        return ReferenceMonth.overlaps(month, link.getDataInicio(), link.getDataFim());
+    }
+
+    private static void checkLinkActive(Vinculo link, YearMonth reference) {
+        if (!activeIn(link, reference)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Este vínculo não estava ativo em " + ReferenceMonth.label(reference) + ".");
         }
     }
 

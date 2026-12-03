@@ -175,6 +175,81 @@ class MonthlyFormControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void dualLinkHasOneIndependentFormPerLink() throws Exception {
+        Pessoa extensionSupervisor = person("Supervisor Extensão", Perfil.SUPERVISOR);
+        Vinculo extension = link(practitioner, TipoVinculo.EXTENSAO, extensionSupervisor, "Projeto Teste", LocalDate.of(2026, 4, 1), null);
+
+        mvc.perform(get("/api/monthly-forms/me").header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.links", hasSize(2)))
+                .andExpect(jsonPath("$.links[0].id").value(link.getId().toString()))
+                .andExpect(jsonPath("$.links[0].type").value("QUINTO_ANO"))
+                .andExpect(jsonPath("$.links[0].active").value(true))
+                .andExpect(jsonPath("$.links[1].id").value(extension.getId().toString()))
+                .andExpect(jsonPath("$.links[1].type").value("EXTENSAO"))
+                .andExpect(jsonPath("$.links[1].project").value("Projeto Teste"))
+                .andExpect(jsonPath("$.links[1].supervisorName").value("Supervisor Extensão"))
+                .andExpect(jsonPath("$.links[1].active").value(true));
+
+        String saved = mvc.perform(put("/api/monthly-forms/{link}/2026-11", link.getId())
+                        .header(SessaoInterceptor.CABECALHO, id(practitioner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("tmp-1", "2026-11-03")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/monthly-forms/{id}/submit", JsonPath.<String>read(saved, "$.id"))
+                        .header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(status().isOk());
+
+        // a ficha da extensão no mesmo mês continua intocada
+        mvc.perform(get("/api/monthly-forms/{link}/2026-11", extension.getId()).header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.linkId").value(extension.getId().toString()))
+                .andExpect(jsonPath("$.editable").value(true));
+
+        mvc.perform(get("/api/monthly-forms/me").header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(jsonPath("$.links[0].currentForm.status").value("AGUARDANDO_SUPERVISOR"))
+                .andExpect(jsonPath("$.links[1].currentForm").doesNotExist())
+                .andExpect(jsonPath("$.history", hasSize(1)))
+                .andExpect(jsonPath("$.history[0].linkId").value(link.getId().toString()));
+    }
+
+    @Test
+    void endedLinkIsListedAsInactiveAfterTheActiveOnes() throws Exception {
+        Vinculo ended = link(practitioner, TipoVinculo.EXTENSAO, supervisor, "Projeto Antigo", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 6, 30));
+
+        mvc.perform(get("/api/monthly-forms/me").header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(jsonPath("$.links", hasSize(2)))
+                .andExpect(jsonPath("$.links[0].id").value(link.getId().toString()))
+                .andExpect(jsonPath("$.links[1].id").value(ended.getId().toString()))
+                .andExpect(jsonPath("$.links[1].active").value(false))
+                .andExpect(jsonPath("$.links[1].currentForm").doesNotExist());
+
+        // dentro do período, a ficha antiga continua acessível
+        mvc.perform(get("/api/monthly-forms/{link}/2026-05", ended.getId()).header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void monthOutsideTheLinkPeriodIsRejected() throws Exception {
+        Vinculo ended = link(practitioner, TipoVinculo.EXTENSAO, supervisor, "Projeto Antigo", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 6, 30));
+
+        mvc.perform(get("/api/monthly-forms/{link}/2026-11", ended.getId()).header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Este vínculo não estava ativo em novembro de 2026."));
+        mvc.perform(put("/api/monthly-forms/{link}/2026-11", ended.getId())
+                        .header(SessaoInterceptor.CABECALHO, id(practitioner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("tmp-1", "2026-11-03")))
+                .andExpect(status().isBadRequest());
+
+        // o vínculo principal começou em 02/03: fevereiro é antes dele
+        mvc.perform(get("/api/monthly-forms/{link}/2026-02", link.getId()).header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(status().isBadRequest());
+    }
+
     private String body(String rowId, String... dates) {
         String dateList = String.join("\",\"", dates);
         return """
@@ -191,11 +266,17 @@ class MonthlyFormControllerTest {
     }
 
     private Vinculo link(Pessoa owner) {
+        return link(owner, TipoVinculo.QUINTO_ANO, supervisor, null, LocalDate.of(2026, 3, 2), null);
+    }
+
+    private Vinculo link(Pessoa owner, TipoVinculo type, Pessoa supervisedBy, String project, LocalDate start, LocalDate end) {
         Vinculo v = new Vinculo();
         v.setPessoa(owner);
-        v.setTipo(TipoVinculo.QUINTO_ANO);
-        v.setSupervisor(supervisor);
-        v.setDataInicio(LocalDate.of(2026, 3, 2));
+        v.setTipo(type);
+        v.setSupervisor(supervisedBy);
+        v.setProjeto(project);
+        v.setDataInicio(start);
+        v.setDataFim(end);
         return links.save(v);
     }
 

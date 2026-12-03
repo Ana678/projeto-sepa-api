@@ -181,12 +181,50 @@ class ReviewControllerTest {
     }
 
     @Test
+    void dualLinkFormsGoEachToItsOwnSupervisorAndTheRoomExceptionIsPerPerson() throws Exception {
+        Vinculo extension = link(practitioner, otherSupervisor);
+        extension.setTipo(TipoVinculo.EXTENSAO);
+        extension.setProjeto("Projeto Teste");
+        links.save(extension);
+        String internshipForm = submitNovemberForm();
+
+        // o supervisor da extensão não recebe a ficha do estágio; só vê que a da extensão ainda não veio
+        mvc.perform(get("/api/review/queue").header(SessaoInterceptor.CABECALHO, id(otherSupervisor)))
+                .andExpect(jsonPath("$.toReview", hasSize(0)))
+                .andExpect(jsonPath("$.notSubmitted", hasSize(1)))
+                .andExpect(jsonPath("$.notSubmitted[0].linkId").value(extension.getId().toString()))
+                .andExpect(jsonPath("$.notSubmitted[0].linkType").value("EXTENSAO"))
+                .andExpect(jsonPath("$.notSubmitted[0].project").value("Projeto Teste"));
+
+        mvc.perform(post("/api/review/forms/{id}/return", internshipForm)
+                        .header(SessaoInterceptor.CABECALHO, id(supervisor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Corrigir as datas.\",\"roomsAllowedUntil\":\"2026-12-10\"}"))
+                .andExpect(status().isOk());
+
+        String extensionForm = submitNovemberForm(extension);
+        mvc.perform(get("/api/review/queue").header(SessaoInterceptor.CABECALHO, id(supervisor)))
+                .andExpect(jsonPath("$.toReview", hasSize(0)));
+
+        // a exceção foi dada no estágio, mas vale para a pessoa: aparece também na ficha da extensão
+        mvc.perform(get("/api/review/forms/{id}", extensionForm).header(SessaoInterceptor.CABECALHO, id(otherSupervisor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkType").value("EXTENSAO"))
+                .andExpect(jsonPath("$.roomException.validUntil").value("2026-12-10"))
+                .andExpect(jsonPath("$.roomException.supervisorName").value("Supervisora Teste"));
+    }
+
+    @Test
     void practitionerCannotUseTheReviewApi() throws Exception {
         mvc.perform(get("/api/review/queue").header(SessaoInterceptor.CABECALHO, id(practitioner)))
                 .andExpect(status().isForbidden());
     }
 
     private String submitNovemberForm() throws Exception {
+        return submitNovemberForm(link);
+    }
+
+    private String submitNovemberForm(Vinculo link) throws Exception {
         String body = """
                 {"noSessions":false,"rows":[{"id":"tmp-1","serviceUserId":"%s","modality":"PSICOTERAPIA",
                 "status":"SEGUE_EM_ATENDIMENTO","note":null,"dates":["2026-11-03","2026-11-10"]}]}

@@ -29,6 +29,21 @@ class ReferenceMonthTest {
     }
 
     @Test
+    void periodOverlapsTheMonthIfItTouchesAnyDay() {
+        YearMonth november = YearMonth.of(2026, 11);
+        assertThat(ReferenceMonth.overlaps(november, LocalDate.of(2026, 3, 2), null)).isTrue();
+        assertThat(ReferenceMonth.overlaps(november, LocalDate.of(2026, 11, 30), null)).isTrue();
+        assertThat(ReferenceMonth.overlaps(november, LocalDate.of(2026, 12, 1), null)).isFalse();
+        assertThat(ReferenceMonth.overlaps(november, LocalDate.of(2026, 3, 2), LocalDate.of(2026, 11, 1))).isTrue();
+        assertThat(ReferenceMonth.overlaps(november, LocalDate.of(2026, 3, 2), LocalDate.of(2026, 10, 31))).isFalse();
+    }
+
+    @Test
+    void labelIsTheMonthNameInPortuguese() {
+        assertThat(ReferenceMonth.label(YearMonth.of(2026, 3))).isEqualTo("março de 2026");
+    }
+
+    @Test
     void formatAndParseRoundTrip() {
         assertThat(ReferenceMonth.parse(ReferenceMonth.format(YearMonth.of(2026, 3)))).isEqualTo(YearMonth.of(2026, 3));
         assertThat(ReferenceMonth.format(YearMonth.of(2026, 3))).isEqualTo("2026-03");

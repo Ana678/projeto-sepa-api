@@ -3,6 +3,7 @@ package br.ufrn.imd.sepa.monthlyform;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 public final class ReferenceMonth {
 
@@ -13,6 +14,7 @@ public final class ReferenceMonth {
     public static final int REVIEW_DEADLINE_DAY = 15;
 
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyy-MM");
+    private static final DateTimeFormatter LABEL = DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale.of("pt", "BR"));
 
     private ReferenceMonth() {
     }
@@ -27,6 +29,11 @@ public final class ReferenceMonth {
 
     public static boolean contains(YearMonth month, LocalDate date) {
         return YearMonth.from(date).equals(month);
+    }
+
+    /** Um período (ex.: vínculo) cobre o mês se tocar em ao menos um dia dele; {@code end} null é período em aberto. */
+    public static boolean overlaps(YearMonth month, LocalDate start, LocalDate end) {
+        return !start.isAfter(lastDay(month)) && (end == null || !end.isBefore(firstDay(month)));
     }
 
     public static LocalDate deadline(YearMonth month) {
@@ -45,6 +52,11 @@ public final class ReferenceMonth {
 
     public static String format(YearMonth month) {
         return month.format(FORMAT);
+    }
+
+    /** Para mensagens: "novembro de 2026". */
+    public static String label(YearMonth month) {
+        return month.format(LABEL);
     }
 
     public static YearMonth parse(String value) {
