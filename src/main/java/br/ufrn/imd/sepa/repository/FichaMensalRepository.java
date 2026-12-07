@@ -17,4 +17,6 @@ public interface FichaMensalRepository extends JpaRepository<FichaMensal, UUID> 
     List<FichaMensal> findByVinculoSupervisorIdAndStatusOrderByEnviadaEmAsc(UUID supervisorId, StatusFicha status);
 
     List<FichaMensal> findByVinculoSupervisorIdAndReferencia(UUID supervisorId, LocalDate referencia);
+
+    List<FichaMensal> findByReferencia(LocalDate referencia);
 }
