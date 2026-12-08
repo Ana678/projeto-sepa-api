@@ -3,6 +3,8 @@ package br.ufrn.imd.sepa.entity;
 import br.ufrn.imd.sepa.enums.CategoriaAtividade;
 import jakarta.persistence.*;
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -21,8 +23,9 @@ public class AtividadeColetiva {
     @Column(nullable = false, length = 30)
     private CategoriaAtividade categoria;
 
-    @Column(length = 150)
-    private String projeto;
+    @ManyToOne
+    @JoinColumn(name = "projeto_id")
+    private Projeto projeto;
 
     @ManyToOne
     @JoinColumn(name = "supervisor_id")
@@ -33,6 +36,16 @@ public class AtividadeColetiva {
 
     @Column(nullable = false)
     private Boolean noEspacoSEPA;
+
+    /** Onde foi, quando fora do SEPA (escola, praça, outro setor da UFRN...). */
+    @Column(length = 150)
+    private String local;
+
+    /** Atuantes presentes, nas supervisões. */
+    @ManyToMany
+    @JoinTable(name = "atividade_presente", joinColumns = @JoinColumn(name = "atividade_id"),
+            inverseJoinColumns = @JoinColumn(name = "pessoa_id"))
+    private Set<Pessoa> presentes = new HashSet<>();
 
     public UUID getId() {
         return id;
@@ -66,11 +79,11 @@ public class AtividadeColetiva {
         this.categoria = categoria;
     }
 
-    public String getProjeto() {
+    public Projeto getProjeto() {
         return projeto;
     }
 
-    public void setProjeto(String projeto) {
+    public void setProjeto(Projeto projeto) {
         this.projeto = projeto;
     }
 
@@ -98,4 +111,19 @@ public class AtividadeColetiva {
         this.noEspacoSEPA = noEspacoSEPA;
     }
 
+    public String getLocal() {
+        return local;
+    }
+
+    public void setLocal(String local) {
+        this.local = local;
+    }
+
+    public Set<Pessoa> getPresentes() {
+        return presentes;
+    }
+
+    public void setPresentes(Set<Pessoa> presentes) {
+        this.presentes = presentes;
+    }
 }

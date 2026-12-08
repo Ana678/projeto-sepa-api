@@ -56,7 +56,7 @@ public class ReportService {
     public InteractionsReport interactions(LocalDate start, LocalDate end, ModalidadeTipo modality) {
         Period period = period(start, end);
         return new InteractionsReport(coverage(period), attendance(period, modality),
-                activities(period, activity -> !activity.atSepa()));
+                activities(period, activity -> !activity.atSepa() && !activity.ownProject()));
     }
 
     public SupervisionsReport supervisions(LocalDate start, LocalDate end) {

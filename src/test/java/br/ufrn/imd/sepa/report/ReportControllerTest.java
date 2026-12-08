@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.ufrn.imd.sepa.config.ClockConfig;
 import br.ufrn.imd.sepa.entity.AtividadeColetiva;
 import br.ufrn.imd.sepa.entity.Pessoa;
+import br.ufrn.imd.sepa.entity.Projeto;
 import br.ufrn.imd.sepa.entity.UsuarioAtendido;
 import br.ufrn.imd.sepa.entity.Vinculo;
 import br.ufrn.imd.sepa.enums.CategoriaAtividade;
@@ -176,10 +177,17 @@ class ReportControllerTest {
                 {"id":"r1","serviceUserId":"%s","modality":"PSICOTERAPIA","status":"SEGUE_EM_ATENDIMENTO","note":null,"dates":["2031-11-04"]}
                 """.formatted(caio));
 
-        activity(CategoriaAtividade.PALESTRA, 30, true, null);
-        activity(CategoriaAtividade.OFICINA, 12, false, null);
-        activity(CategoriaAtividade.OUTRA, 5, true, supervisor);
-        activity(CategoriaAtividade.OUTRA, 5, true, supervisor);
+        Projeto ownProject = new Projeto();
+        ownProject.setNome("Projeto Próprio Relatório");
+        ownProject.setProprio(true);
+        em.persist(ownProject);
+
+        activity(CategoriaAtividade.PALESTRA, 30, true, null, null);
+        activity(CategoriaAtividade.OFICINA, 12, false, null, null);
+        // fora do SEPA, mas de projeto próprio: não entra no relatório do Interações
+        activity(CategoriaAtividade.EVENTO, 40, false, null, ownProject);
+        activity(CategoriaAtividade.SUPERVISAO, 5, true, supervisor, null);
+        activity(CategoriaAtividade.SUPERVISAO, 5, true, supervisor, null);
     }
 
     private String submitNovemberForm(Pessoa practitioner, Pessoa supervisor, String rows) throws Exception {
@@ -202,7 +210,8 @@ class ReportControllerTest {
         return formId;
     }
 
-    private void activity(CategoriaAtividade category, int participations, boolean atSepa, Pessoa supervisor) {
+    private void activity(CategoriaAtividade category, int participations, boolean atSepa, Pessoa supervisor,
+            Projeto project) {
         AtividadeColetiva activity = new AtividadeColetiva();
         activity.setData(LocalDate.of(2031, 11, 20));
         activity.setTitulo("Atividade de teste");
@@ -210,6 +219,7 @@ class ReportControllerTest {
         activity.setParticipacoes(participations);
         activity.setNoEspacoSEPA(atSepa);
         activity.setSupervisor(supervisor);
+        activity.setProjeto(project);
         em.persist(activity);
     }
 
