@@ -153,10 +153,63 @@ class ServiceUserCaseControllerTest {
     }
 
     @Test
+    void statusChangesUpdateTheCaseAndKeepTheHistory() throws Exception {
+        UUID user = serviceUser("Caso Com Histórico", LocalDate.of(2026, 3, 10), ModalidadeTipo.PSICOTERAPIA);
+
+        changeStatus(user, """
+                {"outcome":"EM_ATENDIMENTO","secondOutcome":"ENCAMINHADO_EXTERNO","date":"2026-10-05",
+                 "note":"Encaminhado à fonoaudiologia; segue na psicoterapia."}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("EM_ATENDIMENTO"))
+                .andExpect(jsonPath("$.secondOutcome").value("ENCAMINHADO_EXTERNO"))
+                .andExpect(jsonPath("$.limit").value("NO_PRAZO"));
+
+        // alta encerra o caso: sai dos alertas do limite
+        changeStatus(user, """
+                {"outcome":"ENCERRADO_ALTA","date":"2026-12-01","note":"Alta combinada com a supervisora."}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.secondOutcome").doesNotExist())
+                .andExpect(jsonPath("$.limit").value("ENCERRADO"));
+
+        mvc.perform(get("/api/service-users/{id}/status-changes", user).header(SessaoInterceptor.CABECALHO, id(registry)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].outcome").value(contains("ENCERRADO_ALTA", "EM_ATENDIMENTO")))
+                .andExpect(jsonPath("$[0].note").value("Alta combinada com a supervisora."))
+                .andExpect(jsonPath("$[0].registeredBy").value("Registro Teste"));
+    }
+
+    @Test
+    void statusChangeNeedsANoteAPastDateNotBeforeTheLastChangeAndTwoDifferentOutcomes() throws Exception {
+        UUID user = serviceUser("Caso Validação", LocalDate.of(2026, 3, 10), ModalidadeTipo.PSICOTERAPIA);
+        changeStatus(user, "{\"outcome\":\"SUSPENSO\",\"date\":\"2026-11-10\",\"note\":\"Férias do usuário.\"}")
+                .andExpect(status().isOk());
+
+        changeStatus(user, "{\"outcome\":\"EM_ATENDIMENTO\",\"date\":\"2026-12-01\",\"note\":\" \"}")
+                .andExpect(status().isBadRequest());
+        changeStatus(user, "{\"outcome\":\"EM_ATENDIMENTO\",\"date\":\"2026-12-04\",\"note\":\"Voltou.\"}")
+                .andExpect(status().isBadRequest());
+        changeStatus(user, "{\"outcome\":\"EM_ATENDIMENTO\",\"date\":\"2026-11-01\",\"note\":\"Voltou.\"}")
+                .andExpect(status().isBadRequest());
+        changeStatus(user, "{\"outcome\":\"SUSPENSO\",\"secondOutcome\":\"SUSPENSO\",\"date\":\"2026-12-01\",\"note\":\"Igual.\"}")
+                .andExpect(status().isBadRequest());
+        changeStatus(UUID.randomUUID(), "{\"outcome\":\"EM_ATENDIMENTO\",\"date\":\"2026-12-01\",\"note\":\"Voltou.\"}")
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void onlyTheRegistryOfficeSeesTheCases() throws Exception {
         Pessoa practitioner = person("Atuante Teste", Perfil.ATUANTE);
         mvc.perform(get("/api/service-users/cases").header(SessaoInterceptor.CABECALHO, id(practitioner)))
                 .andExpect(status().isForbidden());
+    }
+
+    private ResultActions changeStatus(UUID user, String body) throws Exception {
+        return mvc.perform(post("/api/service-users/{id}/status-changes", user)
+                .header(SessaoInterceptor.CABECALHO, id(registry))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private ResultActions extend(UUID user, String body) throws Exception {
