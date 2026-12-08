@@ -116,10 +116,54 @@ class ServiceUserCaseControllerTest {
     }
 
     @Test
+    void extensionMovesTheLimitToTwoYearsOnlyOnce() throws Exception {
+        UUID user = serviceUser("Caso Vencido", LocalDate.of(2025, 10, 1), ModalidadeTipo.PSICOTERAPIA);
+        String body = """
+                {"authorizedBy":"Profa. Lúcia Fontes","authorizedOn":"2026-12-01","reason":"Caso exige continuidade."}
+                """;
+
+        mvc.perform(post("/api/service-users/{id}/extension", user)
+                        .header(SessaoInterceptor.CABECALHO, id(registry))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.limit").value("EM_PRORROGACAO"))
+                .andExpect(jsonPath("$.limitDate").value("2027-10-01"))
+                .andExpect(jsonPath("$.extension.authorizedBy").value("Profa. Lúcia Fontes"))
+                .andExpect(jsonPath("$.extension.registeredBy").value("Registro Teste"));
+
+        mvc.perform(post("/api/service-users/{id}/extension", user)
+                        .header(SessaoInterceptor.CABECALHO, id(registry))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void extensionNeedsWhoAuthorizedAPastDateAndASessionToExtend() throws Exception {
+        UUID user = serviceUser("Caso Vencido", LocalDate.of(2025, 10, 1), ModalidadeTipo.PSICOTERAPIA);
+        UUID withoutSessions = serviceUser("Caso Sem Sessão", null, ModalidadeTipo.PSICOTERAPIA);
+
+        extend(user, "{\"authorizedBy\":\" \",\"authorizedOn\":\"2026-12-01\",\"reason\":\"Motivo\"}").andExpect(status().isBadRequest());
+        extend(user, "{\"authorizedBy\":\"Coord.\",\"authorizedOn\":\"2026-12-04\",\"reason\":\"Motivo\"}").andExpect(status().isBadRequest());
+        extend(withoutSessions, "{\"authorizedBy\":\"Coord.\",\"authorizedOn\":\"2026-12-01\",\"reason\":\"Motivo\"}")
+                .andExpect(status().isConflict());
+        extend(UUID.randomUUID(), "{\"authorizedBy\":\"Coord.\",\"authorizedOn\":\"2026-12-01\",\"reason\":\"Motivo\"}")
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void onlyTheRegistryOfficeSeesTheCases() throws Exception {
         Pessoa practitioner = person("Atuante Teste", Perfil.ATUANTE);
         mvc.perform(get("/api/service-users/cases").header(SessaoInterceptor.CABECALHO, id(practitioner)))
                 .andExpect(status().isForbidden());
+    }
+
+    private ResultActions extend(UUID user, String body) throws Exception {
+        return mvc.perform(post("/api/service-users/{id}/extension", user)
+                .header(SessaoInterceptor.CABECALHO, id(registry))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private void expectCase(UUID user, String field, String value) throws Exception {

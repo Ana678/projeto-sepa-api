@@ -6,6 +6,7 @@ public enum AlertaLimite {
     NO_PRAZO,
     PERTO_DE_1_ANO,
     PASSOU_DE_1_ANO,
+    EM_PRORROGACAO,
     PASSOU_DE_2_ANOS,
     ENCERRADO
 }
