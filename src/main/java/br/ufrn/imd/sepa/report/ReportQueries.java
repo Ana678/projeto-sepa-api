@@ -32,8 +32,8 @@ public class ReportQueries {
     public List<ActivityRow> activities(LocalDate start, LocalDate end) {
         return em.createQuery("""
                         select new br.ufrn.imd.sepa.report.ActivityRow(
-                            a.data, a.categoria, a.participacoes, a.noEspacoSEPA, sp.nome)
-                        from AtividadeColetiva a left join a.supervisor sp
+                            a.data, a.categoria, a.participacoes, a.noEspacoSEPA, coalesce(pr.proprio, false), sp.nome)
+                        from AtividadeColetiva a left join a.projeto pr left join a.supervisor sp
                         where a.data between :start and :end
                         """, ActivityRow.class)
                 .setParameter("start", start)
