@@ -1,10 +1,15 @@
 package br.ufrn.imd.sepa.serviceuser;
 
 import br.ufrn.imd.sepa.entity.Modalidade;
+import br.ufrn.imd.sepa.entity.Pessoa;
+import br.ufrn.imd.sepa.entity.ProrrogacaoAtendimento;
 import br.ufrn.imd.sepa.entity.UsuarioAtendido;
+import br.ufrn.imd.sepa.enums.AlertaLimite;
 import br.ufrn.imd.sepa.enums.ModalidadeTipo;
+import br.ufrn.imd.sepa.repository.ProrrogacaoAtendimentoRepository;
 import br.ufrn.imd.sepa.repository.UsuarioAtendidoRepository;
 import br.ufrn.imd.sepa.repository.UsuarioAtendidoRepository.ValidatedAttendance;
+import br.ufrn.imd.sepa.serviceuser.dto.ExtensionRequest;
 import br.ufrn.imd.sepa.serviceuser.dto.ServiceUserCase;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -13,10 +18,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Usuários e casos (UC07): junta o cadastro com o que as fichas validadas dizem. A primeira sessão é a mais antiga
@@ -27,10 +35,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class ServiceUserCaseService {
 
     private final UsuarioAtendidoRepository serviceUsers;
+    private final ProrrogacaoAtendimentoRepository extensions;
     private final Clock clock;
 
-    public ServiceUserCaseService(UsuarioAtendidoRepository serviceUsers, Clock clock) {
+    public ServiceUserCaseService(UsuarioAtendidoRepository serviceUsers, ProrrogacaoAtendimentoRepository extensions,
+            Clock clock) {
         this.serviceUsers = serviceUsers;
+        this.extensions = extensions;
         this.clock = clock;
     }
 
@@ -39,13 +50,45 @@ public class ServiceUserCaseService {
         LocalDate today = LocalDate.now(clock);
         Map<UUID, List<ValidatedAttendance>> attendance = serviceUsers.findValidatedAttendance().stream()
                 .collect(Collectors.groupingBy(ValidatedAttendance::getUserId));
+        Map<UUID, ProrrogacaoAtendimento> extensionByUser = extensions.findAll().stream()
+                .collect(Collectors.toMap(extension -> extension.getUsuario().getId(), Function.identity()));
 
         return serviceUsers.findAllByOrderByPessoaNomeAsc().stream()
-                .map(user -> toCase(user, attendance.getOrDefault(user.getId(), List.of()), today))
+                .map(user -> toCase(user, attendance.getOrDefault(user.getId(), List.of()), extensionByUser.get(user.getId()),
+                        today))
                 .toList();
     }
 
-    private static ServiceUserCase toCase(UsuarioAtendido user, List<ValidatedAttendance> attendance, LocalDate today) {
+    @Transactional
+    public ServiceUserCase extend(Pessoa registeredBy, UUID userId, ExtensionRequest request) {
+        LocalDate today = LocalDate.now(clock);
+        if (request.authorizedOn().isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data da autorização não pode estar no futuro.");
+        }
+        ServiceUserCase current = list().stream()
+                .filter(item -> item.id().equals(userId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário atendido não encontrado."));
+        if (current.extension() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O atendimento deste usuário já foi prorrogado.");
+        }
+        if (current.limit() == AlertaLimite.SEM_ATENDIMENTO || current.limit() == AlertaLimite.ENCERRADO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Só é possível prorrogar um caso em atendimento.");
+        }
+
+        ProrrogacaoAtendimento extension = new ProrrogacaoAtendimento();
+        extension.setUsuario(serviceUsers.getReferenceById(userId));
+        extension.setAutorizadaPor(request.authorizedBy().strip());
+        extension.setAutorizadaEm(request.authorizedOn());
+        extension.setMotivo(request.reason().strip());
+        extension.setRegistradaPor(registeredBy);
+        extensions.save(extension);
+
+        return list().stream().filter(item -> item.id().equals(userId)).findFirst().orElseThrow();
+    }
+
+    private static ServiceUserCase toCase(UsuarioAtendido user, List<ValidatedAttendance> attendance,
+            ProrrogacaoAtendimento extension, LocalDate today) {
         LocalDate firstSession = Stream.concat(Stream.of(user.getPrimeiroAtendimento()),
                         attendance.stream().map(ValidatedAttendance::getFirstSession))
                 .filter(Objects::nonNull)
@@ -56,11 +99,17 @@ public class ServiceUserCaseService {
                 .distinct()
                 .sorted()
                 .toList();
+        boolean extended = extension != null;
         boolean closed = ServiceLimit.closed(user.getDesfecho1(), user.getDesfecho2());
 
         return new ServiceUserCase(user.getId(), user.getPessoa().getNome(), user.getVinculoUFRN(), user.getCurso(),
                 modalities, firstSession, firstSession == null ? null : ChronoUnit.MONTHS.between(firstSession, today),
-                ServiceLimit.status(firstSession, closed, today), ServiceLimit.limitDate(firstSession),
-                user.getDesfecho1(), user.getDesfecho2());
+                ServiceLimit.status(firstSession, closed, extended, today), ServiceLimit.limitDate(firstSession, extended),
+                user.getDesfecho1(), user.getDesfecho2(), extended ? toExtension(extension) : null);
+    }
+
+    private static ServiceUserCase.Extension toExtension(ProrrogacaoAtendimento extension) {
+        return new ServiceUserCase.Extension(extension.getAutorizadaPor(), extension.getAutorizadaEm(), extension.getMotivo(),
+                extension.getRegistradaPor().getNome(), extension.getRegistradaEm());
     }
 }
