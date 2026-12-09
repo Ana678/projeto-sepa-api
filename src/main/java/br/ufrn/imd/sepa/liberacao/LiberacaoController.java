@@ -38,16 +38,18 @@ public class LiberacaoController {
      * Lista as pessoas com vínculo ativo e suas situações de liberação.
      */
     @GetMapping
-    public List<LiberacaoResponse> listar() {
-        return service.listar();
+    public List<LiberacaoResponse> listar(@PessoaAtual Pessoa pessoaAtual) {
+        return service.listar().stream()
+                .map(liberacao -> visivelPara(pessoaAtual, liberacao))
+                .toList();
     }
 
     /**
      * Consulta a situação de liberação de uma pessoa específica.
      */
     @GetMapping("/{pessoaId}")
-    public LiberacaoResponse buscar(@PathVariable UUID pessoaId) {
-        return service.buscar(pessoaId);
+    public LiberacaoResponse buscar(@PessoaAtual Pessoa pessoaAtual, @PathVariable UUID pessoaId) {
+        return visivelPara(pessoaAtual, service.buscar(pessoaId));
     }
 
     /**
@@ -66,5 +68,10 @@ public class LiberacaoController {
         RetiradaChaveResponse response = service.registrarRetirada(request.pessoaId());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /** A recepção não vê retiradas nem declarações: só nome, vínculo e situação. */
+    private static LiberacaoResponse visivelPara(Pessoa pessoaAtual, LiberacaoResponse liberacao) {
+        return pessoaAtual.getPerfil() == Perfil.RECEPCAO ? liberacao.paraRecepcao() : liberacao;
     }
 }

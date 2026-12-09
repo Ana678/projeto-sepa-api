@@ -206,6 +206,7 @@ public class LiberacaoService {
 
             situacoesVinculos.add(new LiberacaoResponse.VinculoSituacao(
                     vinculo.getId(),
+                    vinculo.getTipo(),
                     vinculo.getProjeto(),
                     situacaoVinculo));
         }
