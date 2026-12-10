@@ -7,6 +7,10 @@ import br.ufrn.imd.sepa.report.dto.ManagementReport;
 import br.ufrn.imd.sepa.report.dto.SupervisionsReport;
 import br.ufrn.imd.sepa.sessao.PerfisPermitidos;
 import java.time.LocalDate;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -40,5 +44,17 @@ public class ReportController {
     public SupervisionsReport supervisions(@RequestParam(required = false) LocalDate start,
             @RequestParam(required = false) LocalDate end) {
         return service.supervisions(start, end);
+    }
+
+    @GetMapping("/{type}/exportar")
+    public ResponseEntity<byte[]> export(@org.springframework.web.bind.annotation.PathVariable String type,
+            @RequestParam(required = false) LocalDate start, @RequestParam(required = false) LocalDate end,
+            @RequestParam(required = false) ModalidadeTipo modality) {
+        byte[] pdf = service.export(type, start, end, modality);
+        String filename = "relatorio-" + type.toLowerCase(java.util.Locale.ROOT) + ".pdf";
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
+                .body(pdf);
     }
 }
