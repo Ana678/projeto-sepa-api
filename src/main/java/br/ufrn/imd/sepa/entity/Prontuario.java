@@ -29,6 +29,7 @@ public class Prontuario {
     private LocalDateTime atualizadoEm;
 
     @OneToMany(mappedBy = "prontuario", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("ocorridoEm ASC")
     private List<EventoProntuario> eventos;
 
     @PrePersist

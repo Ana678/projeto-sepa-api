@@ -33,7 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Roda numa transação desfeita no fim: nada fica no banco de dev. */
-@SpringBootTest
+// Aqui o assunto é outro: a ficha é enviada sem prontuário (a regra é testada em SessionRecordControllerTest).
+@SpringBootTest(properties = "sepa.monthly-form.require-session-records=false")
 @AutoConfigureMockMvc
 @Transactional
 class ReviewControllerTest {

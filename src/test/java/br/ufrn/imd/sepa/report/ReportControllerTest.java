@@ -47,7 +47,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Roda numa transação desfeita no fim: nada fica no banco de dev. "Hoje" é 03/12/2031, um ano sem dados no banco de
  * dev, para que fichas e atividades que já existam lá não mudem os números.
  */
-@SpringBootTest
+// Aqui o assunto é outro: a ficha é enviada sem prontuário (a regra é testada em SessionRecordControllerTest).
+@SpringBootTest(properties = "sepa.monthly-form.require-session-records=false")
 @AutoConfigureMockMvc
 @Transactional
 class ReportControllerTest {

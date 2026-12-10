@@ -87,7 +87,7 @@ public final class MonthlyFormValidator {
                 }
                 if (!drafts.isEmpty()) {
                     errors.add(rowError(row, "SESSION_RECORD_DRAFT",
-                            "Prontuário em rascunho: " + join(drafts) + ". Envie ao supervisor."));
+                            "Prontuário em rascunho: " + join(drafts) + ". Clique na data e envie o prontuário."));
                 }
             }
 
