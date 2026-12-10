@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.util.*;
 
 @Entity
+@Table(uniqueConstraints = @UniqueConstraint(columnNames = {"pessoa_id", "ano"}))
 public class HistoricoNadaConsta {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

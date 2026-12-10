@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface HistoricoNadaConstaRepository extends JpaRepository<HistoricoNadaConsta, UUID> {
     List<HistoricoNadaConsta> findByPessoaIdOrderByAnoDesc(UUID pessoaId);
+
+    List<HistoricoNadaConsta> findByPessoaIdInOrderByAnoDesc(List<UUID> pessoaIds);
 }
