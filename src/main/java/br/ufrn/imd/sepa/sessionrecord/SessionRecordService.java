@@ -281,6 +281,7 @@ public class SessionRecordService {
         event.setAcao(action);
         event.setComentario(comment);
         event.setOcorridoEm(now());
+        event.setSequencia(record.getEventos().size());
         record.getEventos().add(event);
     }
 

@@ -179,6 +179,7 @@ public class ReviewService {
                 event.setAcao(AcaoEventoProntuario.VALIDADO);
                 event.setComentario("Validado junto com a ficha do mês.");
                 event.setOcorridoEm(now);
+                event.setSequencia(record.getEventos().size());
                 record.getEventos().add(event);
                 count++;
             }

@@ -29,6 +29,9 @@ public class EventoProntuario {
     @Column(nullable = false, updatable = false)
     private LocalDateTime ocorridoEm;
 
+    @Column(nullable = false)
+    private int sequencia;
+
     @PrePersist
     protected void prePersist() {
         if (ocorridoEm == null) ocorridoEm = LocalDateTime.now();
@@ -80,6 +83,14 @@ public class EventoProntuario {
 
     public void setOcorridoEm(LocalDateTime ocorridoEm) {
         this.ocorridoEm = ocorridoEm;
+    }
+
+    public int getSequencia() {
+        return sequencia;
+    }
+
+    public void setSequencia(int sequencia) {
+        this.sequencia = sequencia;
     }
 
 }
