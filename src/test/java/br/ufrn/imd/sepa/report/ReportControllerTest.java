@@ -79,6 +79,19 @@ class ReportControllerTest {
     @Autowired
     UsuarioAtendidoRepository serviceUsers;
 
+    Pessoa reception;
+
+    @BeforeEach
+    void createReception() {
+        reception = person("Recepção Relatório", Perfil.RECEPCAO, null);
+    }
+
+    @Test
+    void receptionCannotAccessReports() throws Exception {
+        mvc.perform(get("/api/reports/management").header(SessaoInterceptor.CABECALHO, id(reception)))
+                .andExpect(status().isForbidden());
+    }
+
     @Autowired
     EntityManager em;
 
