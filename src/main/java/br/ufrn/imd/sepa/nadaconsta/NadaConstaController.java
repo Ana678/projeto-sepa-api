@@ -15,6 +15,7 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
 
 @RestController
 @RequestMapping("/api/nada-consta")
@@ -42,10 +43,18 @@ public class NadaConstaController {
     }
 
     @GetMapping("/{id}")
+    @Transactional(readOnly = true)
     public StudentHistory history(@PathVariable UUID id) {
         Pessoa pessoa = pessoas.findById(id).orElseThrow();
         List<YearData> years = new ArrayList<>();
-        historicos.findByPessoaIdOrderByAnoDesc(id).forEach(h -> years.add(year(h)));
+        historicos.findByPessoaIdOrderByAnoDesc(id).forEach(h -> {
+            // Inicializa as relações lazy enquanto a sessão JPA ainda está aberta.
+            h.getVinculos().forEach(v -> {
+                v.getVinculo().getTipo();
+                v.getPendencias().forEach(p -> p.getStatus());
+            });
+            years.add(year(h));
+        });
         if (years.isEmpty()) {
             int year = LocalDate.now().getYear();
             years.add(new YearData(year, false, vinculos.findByPessoaIdOrderByDataInicioAsc(id).stream().map(v -> link(v, year)).toList(), List.of()));
@@ -55,6 +64,7 @@ public class NadaConstaController {
     }
 
     @PatchMapping("/{id}/sipac")
+    @Transactional
     public StudentHistory sipac(@PathVariable UUID id, @RequestBody SipacRequest request) {
         HistoricoNadaConsta h = historicos.findByPessoaIdOrderByAnoDesc(id).stream().filter(x -> x.getAno().equals(request.ano())).findFirst().orElseGet(() -> {
             HistoricoNadaConsta x = new HistoricoNadaConsta(); x.setPessoa(pessoas.findById(id).orElseThrow()); x.setAno(request.ano()); x.setVinculos(new ArrayList<>()); return x;
@@ -63,11 +73,13 @@ public class NadaConstaController {
     }
 
     @PostMapping("/{id}/pendencias/{pendencyId}/resolver")
+    @Transactional
     public StudentHistory resolve(@PathVariable UUID id, @PathVariable UUID pendencyId) {
         PendenciaNadaConsta p = pendencias.findById(pendencyId).orElseThrow(); p.setStatus(StatusPendencia.RESOLVIDA); p.setResolvidaEm(LocalDate.now()); pendencias.save(p); return history(id);
     }
 
     @PostMapping("/{id}/emitir")
+    @Transactional(readOnly = true)
     public ResponseEntity<byte[]> issue(@PathVariable UUID id) throws Exception {
         StudentHistory h = history(id);
         if (!h.podeEmitir()) return ResponseEntity.badRequest().body(new byte[0]);
