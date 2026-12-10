@@ -11,6 +11,8 @@ import br.ufrn.imd.sepa.report.dto.Coverage;
 import br.ufrn.imd.sepa.report.dto.InteractionsReport;
 import br.ufrn.imd.sepa.report.dto.ManagementReport;
 import br.ufrn.imd.sepa.report.dto.SupervisionsReport;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -26,8 +28,8 @@ import java.util.stream.IntStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,13 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional(readOnly = true)
 public class ReportService {
+
+    private static final float PAGE_MARGIN = 45;
+    private static final float PAGE_WIDTH = 612;
+    private static final float PAGE_HEIGHT = 792;
+    private static final float FONT_SIZE = 10;
+    private static final float LINE_HEIGHT = 15;
+    private static final String FONT_RESOURCE = "/fonts/NotoSans.ttf";
 
     /** A partir de quantas modalidades o usuário cai na última faixa ("3 ou mais"). */
     static final int MAX_MODALITY_BUCKET = 3;
@@ -138,19 +147,46 @@ public class ReportService {
 
     private static byte[] pdf(List<String> lines) {
         try (PDDocument document = new PDDocument()) {
-            PDPage page = new PDPage();
-            document.addPage(page);
-            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
-                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10);
-                content.beginText();
-                content.newLineAtOffset(45, 750);
-                for (String line : lines) {
-                    content.showText(ascii(line));
-                    content.newLineAtOffset(0, -15);
+            PDFont font;
+            try (InputStream fontStream = ReportService.class.getResourceAsStream(FONT_RESOURCE)) {
+                if (fontStream == null) {
+                    throw new IllegalStateException("Fonte do PDF não encontrada: " + FONT_RESOURCE);
                 }
-                content.endText();
+                font = PDType0Font.load(document, fontStream);
             }
-            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+
+            PDPageContentStream content = null;
+            float y = 0;
+            try {
+                for (String line : lines) {
+                    for (String wrappedLine : wrap(line, font)) {
+                        if (content == null || y < PAGE_MARGIN + LINE_HEIGHT) {
+                            if (content != null) {
+                                content.endText();
+                                content.close();
+                            }
+                            PDPage page = new PDPage();
+                            document.addPage(page);
+                            content = new PDPageContentStream(document, page);
+                            content.setFont(font, FONT_SIZE);
+                            content.beginText();
+                            y = PAGE_HEIGHT - PAGE_MARGIN;
+                            content.newLineAtOffset(PAGE_MARGIN, y);
+                        }
+                        content.showText(wrappedLine);
+                        content.newLineAtOffset(0, -LINE_HEIGHT);
+                        y -= LINE_HEIGHT;
+                    }
+                }
+                if (content != null) {
+                    content.endText();
+                }
+            } finally {
+                if (content != null) {
+                    content.close();
+                }
+            }
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
             document.save(output);
             return output.toByteArray();
         } catch (java.io.IOException exception) {
@@ -158,9 +194,27 @@ public class ReportService {
         }
     }
 
-    private static String ascii(String value) {
-        return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "").replaceAll("[^\\x20-\\x7E]", "?");
+    private static List<String> wrap(String line, PDFont font) throws java.io.IOException {
+        float maxWidth = PAGE_WIDTH - (2 * PAGE_MARGIN);
+        List<String> wrapped = new java.util.ArrayList<>();
+        String remaining = line;
+        while (font.getStringWidth(remaining) / 1000 * FONT_SIZE > maxWidth) {
+            int breakAt = remaining.length() - 1;
+            while (breakAt > 0 && font.getStringWidth(remaining.substring(0, breakAt)) / 1000 * FONT_SIZE > maxWidth) {
+                breakAt--;
+            }
+            int space = remaining.lastIndexOf(' ', breakAt);
+            if (space > 0) {
+                breakAt = space;
+            }
+            if (breakAt == 0) {
+                breakAt = 1;
+            }
+            wrapped.add(remaining.substring(0, breakAt));
+            remaining = remaining.substring(breakAt).stripLeading();
+        }
+        wrapped.add(remaining);
+        return wrapped;
     }
 
     private record Period(LocalDate start, LocalDate end) {
