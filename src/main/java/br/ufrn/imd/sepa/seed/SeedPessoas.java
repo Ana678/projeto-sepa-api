@@ -38,25 +38,25 @@ public class SeedPessoas implements ApplicationRunner {
             return;
         }
 
-        Pessoa helena = pessoa("Profa. Helena Duarte", Perfil.SUPERVISOR);
-        Pessoa renato = pessoa("Prof. Renato Sales", Perfil.SUPERVISOR);
+        Pessoa anaKarina = pessoa("Profa. Ana Karina", Perfil.SUPERVISOR);
+        Pessoa rodolpho = pessoa("Prof. Rodolpho", Perfil.SUPERVISOR);
 
-        vinculo(pessoa("Beatriz Lima", Perfil.ATUANTE), TipoVinculo.QUINTO_ANO, helena, null);
-        vinculo(pessoa("Isabela Freire", Perfil.ATUANTE), TipoVinculo.EXTENSAO, renato, "Projeto Acolher");
+        vinculo(pessoa("Beatriz Lima", Perfil.ATUANTE), TipoVinculo.QUINTO_ANO, anaKarina, null);
+        vinculo(pessoa("Isabela Freire", Perfil.ATUANTE), TipoVinculo.EXTENSAO, rodolpho, "Projeto Acolher");
 
         // vínculo encerrado no ano passado: some da escolha, mas continua dando nome às fichas antigas
         Pessoa lucas = pessoa("Lucas Andrade", Perfil.ATUANTE);
-        vinculo(lucas, TipoVinculo.EXTENSAO, helena, "Projeto Escuta Ativa", LocalDate.of(2025, 3, 3), LocalDate.of(2025, 12, 19));
-        vinculo(lucas, TipoVinculo.QUARTO_ANO, renato, null);
+        vinculo(lucas, TipoVinculo.EXTENSAO, anaKarina, "Projeto Escuta Ativa", LocalDate.of(2025, 3, 3), LocalDate.of(2025, 12, 19));
+        vinculo(lucas, TipoVinculo.QUARTO_ANO, rodolpho, null);
 
         // duplo vínculo: estágio e extensão, cada um com seu supervisor e sua ficha
         Pessoa livia = pessoa("Lívia Torres", Perfil.ATUANTE);
-        vinculo(livia, TipoVinculo.QUARTO_ANO, helena, null);
-        vinculo(livia, TipoVinculo.EXTENSAO, renato, "Projeto Acolher");
+        vinculo(livia, TipoVinculo.QUARTO_ANO, anaKarina, null);
+        vinculo(livia, TipoVinculo.EXTENSAO, rodolpho, "Projeto Acolher");
 
-        pessoa("Joana Ribeiro", Perfil.REGISTRO);
-        pessoa("Carlos Mendes", Perfil.RECEPCAO);
-        pessoa("Profa. Lúcia Fontes", Perfil.GESTAO);
+        pessoa("Maria Helena", Perfil.REGISTRO);
+        pessoa("Livramento", Perfil.RECEPCAO);
+        pessoa("Profa. Cynara", Perfil.GESTAO);
 
         log.info("Seed: {} pessoas pré-cadastradas", pessoas.findByPerfilIsNotNullOrderByPerfilAscNomeAsc().size());
     }

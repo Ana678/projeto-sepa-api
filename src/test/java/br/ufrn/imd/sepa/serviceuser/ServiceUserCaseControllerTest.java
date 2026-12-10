@@ -119,7 +119,7 @@ class ServiceUserCaseControllerTest {
     void extensionMovesTheLimitToTwoYearsOnlyOnce() throws Exception {
         UUID user = serviceUser("Caso Vencido", LocalDate.of(2025, 10, 1), ModalidadeTipo.PSICOTERAPIA);
         String body = """
-                {"authorizedBy":"Profa. Lúcia Fontes","authorizedOn":"2026-12-01","reason":"Caso exige continuidade."}
+                {"authorizedBy":"Profa. Cynara","authorizedOn":"2026-12-01","reason":"Caso exige continuidade."}
                 """;
 
         mvc.perform(post("/api/service-users/{id}/extension", user)
@@ -129,7 +129,7 @@ class ServiceUserCaseControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.limit").value("EM_PRORROGACAO"))
                 .andExpect(jsonPath("$.limitDate").value("2027-10-01"))
-                .andExpect(jsonPath("$.extension.authorizedBy").value("Profa. Lúcia Fontes"))
+                .andExpect(jsonPath("$.extension.authorizedBy").value("Profa. Cynara"))
                 .andExpect(jsonPath("$.extension.registeredBy").value("Registro Teste"));
 
         mvc.perform(post("/api/service-users/{id}/extension", user)
