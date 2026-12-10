@@ -1,11 +1,17 @@
 package br.ufrn.imd.sepa.review;
 
 import br.ufrn.imd.sepa.entity.EventoFicha;
+import br.ufrn.imd.sepa.entity.EventoProntuario;
 import br.ufrn.imd.sepa.entity.ExcecaoSupervisor;
 import br.ufrn.imd.sepa.entity.FichaMensal;
+import br.ufrn.imd.sepa.entity.LinhaFicha;
 import br.ufrn.imd.sepa.entity.Pessoa;
+import br.ufrn.imd.sepa.entity.Prontuario;
+import br.ufrn.imd.sepa.entity.SessaoFicha;
 import br.ufrn.imd.sepa.entity.Vinculo;
+import br.ufrn.imd.sepa.enums.AcaoEventoProntuario;
 import br.ufrn.imd.sepa.enums.StatusFicha;
+import br.ufrn.imd.sepa.enums.StatusProntuario;
 import br.ufrn.imd.sepa.enums.TipoEventoFicha;
 import br.ufrn.imd.sepa.monthlyform.MonthlyFormService;
 import br.ufrn.imd.sepa.monthlyform.ReferenceMonth;
@@ -20,11 +26,14 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,15 +49,20 @@ public class ReviewService {
     private final ExcecaoSupervisorRepository exceptions;
     private final MonthlyFormService monthlyForms;
     private final Clock clock;
+    private final boolean requireSessionRecords;
+
+    private static final DateTimeFormatter DAY_MONTH = DateTimeFormatter.ofPattern("dd/MM");
 
     public ReviewService(FichaMensalRepository forms, VinculoRepository links, EventoFichaRepository events,
-            ExcecaoSupervisorRepository exceptions, MonthlyFormService monthlyForms, Clock clock) {
+            ExcecaoSupervisorRepository exceptions, MonthlyFormService monthlyForms, Clock clock,
+            @Value("${sepa.monthly-form.require-session-records:true}") boolean requireSessionRecords) {
         this.forms = forms;
         this.links = links;
         this.events = events;
         this.exceptions = exceptions;
         this.monthlyForms = monthlyForms;
         this.clock = clock;
+        this.requireSessionRecords = requireSessionRecords;
     }
 
     @Transactional(readOnly = true)
@@ -97,8 +111,12 @@ public class ReviewService {
     @Transactional
     public ReviewFormResponse validate(Pessoa supervisor, UUID formId) {
         FichaMensal form = awaitingReview(supervisor, formId);
+        checkSessionRecords(form);
+        int validatedRecords = validateAwaitingRecords(form, supervisor);
         form.setStatus(StatusFicha.VALIDADA);
-        record(form, supervisor, TipoEventoFicha.VALIDADA, null);
+        record(form, supervisor, TipoEventoFicha.VALIDADA, validatedRecords == 0 ? null
+                : validatedRecords == 1 ? "1 prontuário validado junto com a ficha."
+                : validatedRecords + " prontuários validados junto com a ficha.");
         return toResponse(forms.saveAndFlush(form));
     }
 
@@ -143,6 +161,79 @@ public class ReviewService {
         return form;
     }
 
+    /** Validar a ficha valida também os prontuários dela que aguardavam conferência. Devolve quantos foram. */
+    private int validateAwaitingRecords(FichaMensal form, Pessoa supervisor) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        int count = 0;
+        for (LinhaFicha row : form.getLinhas()) {
+            for (SessaoFicha session : row.getSessoes()) {
+                Prontuario record = session.getProntuario();
+                if (record == null || record.getStatus() != StatusProntuario.AGUARDANDO_SUPERVISOR) {
+                    continue;
+                }
+                record.setStatus(StatusProntuario.VALIDADO);
+                record.setAtualizadoEm(now);
+                EventoProntuario event = new EventoProntuario();
+                event.setProntuario(record);
+                event.setAutor(supervisor);
+                event.setAcao(AcaoEventoProntuario.VALIDADO);
+                event.setComentario("Validado junto com a ficha do mês.");
+                event.setOcorridoEm(now);
+                event.setSequencia(record.getEventos().size());
+                record.getEventos().add(event);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Mesma regra do envio: a ficha só é validada com o prontuário de cada sessão enviado ao supervisor.
+     * Pega a ficha enviada antes da regra existir; para ela, o caminho é devolver para correção.
+     */
+    private void checkSessionRecords(FichaMensal form) {
+        if (form.getJustificativaSemAtendimento() != null) {
+            return;
+        }
+        // devolvido e ainda não corrigido: validar a ficha aprovaria o que o próprio supervisor pediu para corrigir
+        List<String> returned = form.getLinhas().stream()
+                .map(row -> sessionsWhere(row, session -> session.getProntuario() != null
+                        && session.getProntuario().getStatus() == StatusProntuario.DEVOLVIDO))
+                .filter(text -> !text.isEmpty())
+                .toList();
+        if (!returned.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Prontuários devolvidos e ainda não corrigidos: "
+                    + String.join("; ", returned) + ". Espere a correção ou devolva a ficha.");
+        }
+        if (!requireSessionRecords) {
+            return;
+        }
+        List<String> missing = form.getLinhas().stream()
+                .map(ReviewService::sessionsWithoutSentRecord)
+                .filter(text -> !text.isEmpty())
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sessões sem prontuário enviado: " + String.join("; ", missing)
+                    + ". Devolva a ficha para quem atendeu registrar os prontuários.");
+        }
+    }
+
+    /** "Luana P. Costa (03/11, 10/11)", ou vazio se todas as sessões da linha têm prontuário enviado. */
+    private static String sessionsWithoutSentRecord(LinhaFicha row) {
+        return sessionsWhere(row, session -> session.getProntuario() == null
+                || session.getProntuario().getStatus() == StatusProntuario.RASCUNHO);
+    }
+
+    private static String sessionsWhere(LinhaFicha row, Predicate<SessaoFicha> condition) {
+        List<String> dates = row.getSessoes().stream()
+                .filter(condition)
+                .map(session -> session.getData())
+                .sorted()
+                .map(DAY_MONTH::format)
+                .toList();
+        return dates.isEmpty() ? "" : row.getUsuario().getPessoa().getNome() + " (" + String.join(", ", dates) + ")";
+    }
+
     private void record(FichaMensal form, Pessoa author, TipoEventoFicha type, String description) {
         EventoFicha event = new EventoFicha();
         event.setFicha(form);
@@ -169,7 +260,7 @@ public class ReviewService {
                         exception.getSupervisor().getNome()))
                 .orElse(null);
         return new ReviewFormResponse(link.getPessoa().getNome(), link.getTipo(), link.getProjeto(),
-                ReferenceMonth.reviewDeadline(YearMonth.from(form.getReferencia())), monthlyForms.toResponse(form), history,
+                ReferenceMonth.reviewDeadline(YearMonth.from(form.getReferencia())), monthlyForms.toSupervisorResponse(form), history,
                 roomException);
     }
 }

@@ -6,6 +6,12 @@
     "expectedResult": ["lines[0].sessions.date.duplicated"]
   },
   {
+    "id": "validate-form-session-without-sent-record",
+    "rule": "validate",
+    "scenario": "a session of the form has no session record, or only a draft one, when the form is submitted",
+    "expectedResult": ["lines[0].sessions.record.missing", "lines[0].sessions.record.draft"]
+  },
+  {
     "id": "permission-expired-exception",
     "rule": "permission",
     "scenario": "the exception ended before the evaluation date",

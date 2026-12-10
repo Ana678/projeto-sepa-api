@@ -56,11 +56,13 @@ public class MonthlyFormService {
     private final ModalidadeRepository modalities;
     private final EventoFichaRepository events;
     private final Clock clock;
+    private final YearMonth formsSince;
     private final boolean requireSessionRecords;
 
     public MonthlyFormService(FichaMensalRepository forms, VinculoRepository links, UsuarioAtendidoRepository serviceUsers,
             ModalidadeRepository modalities, EventoFichaRepository events, Clock clock,
-            @Value("${sepa.monthly-form.require-session-records:false}") boolean requireSessionRecords) {
+            @Value("${sepa.monthly-form.require-session-records:true}") boolean requireSessionRecords,
+            @Value("${sepa.nada-consta.fichas-desde:2026-11}") String formsSince) {
         this.forms = forms;
         this.links = links;
         this.serviceUsers = serviceUsers;
@@ -68,6 +70,7 @@ public class MonthlyFormService {
         this.events = events;
         this.clock = clock;
         this.requireSessionRecords = requireSessionRecords;
+        this.formsSince = ReferenceMonth.parse(formsSince);
     }
 
     @Transactional(readOnly = true)
@@ -95,7 +98,37 @@ public class MonthlyFormService {
                 .toList();
 
         return new MyMonthlyFormsResponse(ReferenceMonth.format(current), ReferenceMonth.deadline(current), myLinks,
-                all.stream().map(this::toSummary).toList());
+                all.stream().map(this::toSummary).toList(), missingForms(person, all, current));
+    }
+
+    /**
+     * Meses passados de cada vínculo sem ficha nenhuma, do mais antigo ao mais recente. Começa no início do vínculo, mas nunca
+     * antes de {@code sepa.nada-consta.fichas-desde}: os meses anteriores ficaram nas planilhas. O mês corrente fica de fora
+     * (ele vem em {@code currentForm}).
+     */
+    private List<MyMonthlyFormsResponse.MissingForm> missingForms(Pessoa person, List<FichaMensal> all, YearMonth current) {
+        Set<String> existing = all.stream()
+                .map(f -> f.getVinculo().getId() + "/" + YearMonth.from(f.getReferencia()))
+                .collect(Collectors.toSet());
+        List<MyMonthlyFormsResponse.MissingForm> missing = new ArrayList<>();
+        for (Vinculo link : links.findByPessoaIdOrderByDataInicioAsc(person.getId())) {
+            YearMonth start = YearMonth.from(link.getDataInicio());
+            if (start.isBefore(formsSince)) {
+                start = formsSince;
+            }
+            YearMonth end = current.minusMonths(1);
+            if (link.getDataFim() != null && YearMonth.from(link.getDataFim()).isBefore(end)) {
+                end = YearMonth.from(link.getDataFim());
+            }
+            for (YearMonth month = start; !month.isAfter(end); month = month.plusMonths(1)) {
+                if (!existing.contains(link.getId() + "/" + month)) {
+                    missing.add(new MyMonthlyFormsResponse.MissingForm(link.getId(), ReferenceMonth.format(month),
+                            ReferenceMonth.deadline(month)));
+                }
+            }
+        }
+        missing.sort(Comparator.comparing(MyMonthlyFormsResponse.MissingForm::reference));
+        return missing;
     }
 
     @Transactional(readOnly = true)
@@ -211,6 +244,7 @@ public class MonthlyFormService {
                 .collect(Collectors.toMap(row -> row.getId().toString(), Function.identity()));
         Map<ModalidadeTipo, Modalidade> modalityByType = modalities.findAll().stream()
                 .collect(Collectors.toMap(Modalidade::getTipo, Function.identity()));
+        protectSentRecords(existing, incoming);
 
         List<LinhaFicha> kept = new ArrayList<>();
         for (SaveMonthlyFormRequest.Row data : incoming) {
@@ -241,6 +275,58 @@ public class MonthlyFormService {
                 form.getLinhas().add(row);
             }
         }
+    }
+
+    /**
+     * Apagar a sessão apaga o prontuário dela. O que já foi enviado ao supervisor não pode sumir assim: a ficha recusa
+     * retirar a data, retirar o usuário ou trocar usuário/modalidade da linha. Rascunho pode (a tela avisa antes).
+     * Trocar usuário/modalidade com qualquer prontuário também é recusado, para o texto não mudar de dono.
+     */
+    private static void protectSentRecords(Map<String, LinhaFicha> existing, List<SaveMonthlyFormRequest.Row> incoming) {
+        Map<String, SaveMonthlyFormRequest.Row> incomingById = incoming.stream()
+                .filter(row -> row.id() != null)
+                .collect(Collectors.toMap(SaveMonthlyFormRequest.Row::id, Function.identity(), (a, b) -> a));
+        List<ValidationError> errors = new ArrayList<>();
+        for (Map.Entry<String, LinhaFicha> entry : existing.entrySet()) {
+            LinhaFicha row = entry.getValue();
+            SaveMonthlyFormRequest.Row data = incomingById.get(entry.getKey());
+            List<SessaoFicha> withRecord = row.getSessoes().stream().filter(s -> s.getProntuario() != null).toList();
+            List<LocalDate> sent = withRecord.stream()
+                    .filter(s -> s.getProntuario().getStatus() != StatusProntuario.RASCUNHO)
+                    .map(SessaoFicha::getData)
+                    .sorted()
+                    .toList();
+            if (data == null) {
+                if (!sent.isEmpty()) {
+                    errors.add(new ValidationError(entry.getKey(), "SESSION_HAS_RECORD",
+                            "Não dá para retirar " + row.getUsuario().getPessoa().getNome() + ": as sessões de " + days(sent)
+                                    + " têm prontuário enviado ao supervisor."));
+                }
+                continue;
+            }
+            boolean changesOwner = !row.getUsuario().getId().equals(data.serviceUserId())
+                    || row.getModalidade().getTipo() != data.modality();
+            if (changesOwner && !withRecord.isEmpty()) {
+                errors.add(new ValidationError(entry.getKey(), "SESSION_HAS_RECORD",
+                        "Esta linha já tem prontuários: não dá para trocar o usuário ou a modalidade."));
+                continue;
+            }
+            Set<LocalDate> wanted = new HashSet<>(data.dates() == null ? List.of() : data.dates());
+            List<LocalDate> removedSent = sent.stream().filter(date -> !wanted.contains(date)).toList();
+            if (!removedSent.isEmpty()) {
+                errors.add(new ValidationError(entry.getKey(), "SESSION_HAS_RECORD",
+                        "Não dá para retirar " + days(removedSent) + ": o prontuário já foi enviado ao supervisor."));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationFailedException(errors);
+        }
+    }
+
+    private static String days(List<LocalDate> dates) {
+        return dates.stream()
+                .map(d -> String.format("%02d/%02d", d.getDayOfMonth(), d.getMonthValue()))
+                .collect(Collectors.joining(", "));
     }
 
     private static void mergeSessions(LinhaFicha row, List<LocalDate> dates) {
@@ -285,8 +371,25 @@ public class MonthlyFormService {
                         .toList());
     }
 
-    /** Também usado pela tela do supervisor; chamar dentro de uma transação. */
+    /** Visão de quem atendeu; chamar dentro de uma transação. */
     public MonthlyFormResponse toResponse(FichaMensal form) {
+        return toResponse(form, false);
+    }
+
+    /** Visão do supervisor: prontuário em rascunho aparece como "sem prontuário" (rascunho só quem atendeu vê). */
+    public MonthlyFormResponse toSupervisorResponse(FichaMensal form) {
+        return toResponse(form, true);
+    }
+
+    private static MonthlyFormResponse.Session toSession(SessaoFicha session, boolean hideDrafts) {
+        var record = session.getProntuario();
+        if (record == null || (hideDrafts && record.getStatus() == StatusProntuario.RASCUNHO)) {
+            return new MonthlyFormResponse.Session(session.getId(), session.getData(), null, null);
+        }
+        return new MonthlyFormResponse.Session(session.getId(), session.getData(), record.getId(), record.getStatus());
+    }
+
+    private MonthlyFormResponse toResponse(FichaMensal form, boolean hideDrafts) {
         YearMonth reference = YearMonth.from(form.getReferencia());
         String reason = form.getJustificativaSemAtendimento();
         List<MonthlyFormResponse.Row> rows = form.getLinhas().stream()
@@ -299,7 +402,11 @@ public class MonthlyFormService {
                         row.getModalidade().getTipo(),
                         row.getSituacao(),
                         row.getObservacao(),
-                        row.getSessoes().stream().map(SessaoFicha::getData).sorted().toList()))
+                        row.getSessoes().stream().map(SessaoFicha::getData).sorted().toList(),
+                        row.getSessoes().stream()
+                                .sorted(Comparator.comparing(SessaoFicha::getData))
+                                .map(session -> toSession(session, hideDrafts))
+                                .toList()))
                 .toList();
         return new MonthlyFormResponse(form.getId(), form.getVinculo().getId(), ReferenceMonth.format(reference), form.getStatus(),
                 form.getEnviadaEm(), ReferenceMonth.deadline(reference), EDITABLE.contains(form.getStatus()), reason != null, reason,
