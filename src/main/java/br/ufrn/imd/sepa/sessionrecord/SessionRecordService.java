@@ -8,6 +8,7 @@ import br.ufrn.imd.sepa.entity.SessaoFicha;
 import br.ufrn.imd.sepa.entity.Vinculo;
 import br.ufrn.imd.sepa.enums.AcaoEventoProntuario;
 import br.ufrn.imd.sepa.enums.StatusProntuario;
+import br.ufrn.imd.sepa.monthlyform.ReferenceMonth;
 import br.ufrn.imd.sepa.repository.ProntuarioRepository;
 import br.ufrn.imd.sepa.repository.SessaoFichaRepository;
 import br.ufrn.imd.sepa.sessionrecord.dto.CreateSessionRecordRequest;
@@ -19,6 +20,7 @@ import br.ufrn.imd.sepa.sessionrecord.dto.ValidateSessionRecordRequest;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -92,6 +94,9 @@ public class SessionRecordService {
         if (session.getData().isAfter(today())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A sessão ainda não aconteceu.");
         }
+        if (request.submit()) {
+            checkSessionMonth(session);
+        }
         String text = checkText(request.text(), request.submit());
         if (request.submit()) {
             checkHasSupervisor(session);
@@ -122,6 +127,9 @@ public class SessionRecordService {
         if (!EDITABLE.contains(record.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Este prontuário já foi enviado e não pode mais ser alterado.");
         }
+        if (request.submit()) {
+            checkSessionMonth(record.getSessao());
+        }
         record.setTexto(checkText(request.text(), request.submit()));
         record.setAtualizadoEm(now());
         if (request.submit()) {
@@ -148,6 +156,9 @@ public class SessionRecordService {
             String label = label(record.getSessao());
             if (record.getStatus() != StatusProntuario.RASCUNHO) {
                 notDraft.add(label);
+            } else if (!isSessionInReferenceMonth(record.getSessao())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "A data da sessão não pertence ao mês de referência da ficha. Corrija a data antes de enviar o prontuário.");
             } else if (record.getTexto() == null || record.getTexto().strip().length() < MIN_TEXT_TO_SUBMIT) {
                 tooShort.add(label);
             } else if (linkOf(record.getSessao()).getSupervisor() == null) {
@@ -272,6 +283,18 @@ public class SessionRecordService {
         if (linkOf(session).getSupervisor() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este vínculo não tem supervisor para conferir o prontuário.");
         }
+    }
+
+    private static void checkSessionMonth(SessaoFicha session) {
+        if (!isSessionInReferenceMonth(session)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A data da sessão não pertence ao mês de referência da ficha. Corrija a data antes de enviar o prontuário.");
+        }
+    }
+
+    private static boolean isSessionInReferenceMonth(SessaoFicha session) {
+        YearMonth reference = YearMonth.from(session.getLinhaFicha().getFicha().getReferencia());
+        return ReferenceMonth.contains(reference, session.getData());
     }
 
     private void addEvent(Prontuario record, Pessoa author, AcaoEventoProntuario action, String comment) {
