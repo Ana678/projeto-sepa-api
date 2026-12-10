@@ -65,6 +65,7 @@ class ReviewControllerTest {
     Pessoa otherSupervisor;
     Pessoa practitioner;
     Pessoa latePractitioner;
+    Pessoa reception;
     Vinculo link;
 
     @BeforeEach
@@ -73,8 +74,15 @@ class ReviewControllerTest {
         otherSupervisor = person("Outro Supervisor", Perfil.SUPERVISOR);
         practitioner = person("Atuante Teste", Perfil.ATUANTE);
         latePractitioner = person("Atuante Sem Ficha", Perfil.ATUANTE);
+        reception = person("Recepção Teste", Perfil.RECEPCAO);
         link = link(practitioner, supervisor);
         link(latePractitioner, supervisor);
+    }
+
+    @Test
+    void receptionCannotAccessMonthlyFormReview() throws Exception {
+        mvc.perform(get("/api/review/queue").header(SessaoInterceptor.CABECALHO, id(reception)))
+                .andExpect(status().isForbidden());
     }
 
     @Test

@@ -74,10 +74,12 @@ class ServiceUserCaseControllerTest {
     VinculoRepository links;
 
     Pessoa registry;
+    Pessoa reception;
 
     @BeforeEach
     void setUp() {
         registry = person("Registro Teste", Perfil.REGISTRO);
+        reception = person("Recepção Teste", Perfil.RECEPCAO);
     }
 
     @Test
@@ -203,6 +205,8 @@ class ServiceUserCaseControllerTest {
     void onlyTheRegistryOfficeSeesTheCases() throws Exception {
         Pessoa practitioner = person("Atuante Teste", Perfil.ATUANTE);
         mvc.perform(get("/api/service-users/cases").header(SessaoInterceptor.CABECALHO, id(practitioner)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/service-users/cases").header(SessaoInterceptor.CABECALHO, id(reception)))
                 .andExpect(status().isForbidden());
     }
 

@@ -76,6 +76,7 @@ class SessionRecordControllerTest {
     Pessoa practitioner;
     Pessoa otherPractitioner;
     Pessoa registry;
+    Pessoa reception;
     Vinculo link;
 
     @BeforeEach
@@ -85,7 +86,16 @@ class SessionRecordControllerTest {
         practitioner = person("Atuante Teste", Perfil.ATUANTE);
         otherPractitioner = person("Outra Atuante", Perfil.ATUANTE);
         registry = person("Registro Teste", Perfil.REGISTRO);
+        reception = person("Recepção Teste", Perfil.RECEPCAO);
         link = link(practitioner, supervisor);
+    }
+
+    @Test
+    void receptionCannotAccessSessionRecords() throws Exception {
+        mvc.perform(get("/api/session-records/me").header(SessaoInterceptor.CABECALHO, id(reception)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/review/session-records").header(SessaoInterceptor.CABECALHO, id(reception)))
+                .andExpect(status().isForbidden());
     }
 
     @Test

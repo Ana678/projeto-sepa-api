@@ -64,17 +64,25 @@ class MonthlyFormControllerTest {
     Pessoa practitioner;
     Pessoa otherPractitioner;
     Pessoa supervisor;
+    Pessoa reception;
     Vinculo link;
     UUID serviceUserId;
 
     @BeforeEach
     void setUp() {
         supervisor = person("Supervisora Teste", Perfil.SUPERVISOR);
+        reception = person("Recepção Teste", Perfil.RECEPCAO);
         practitioner = person("Atuante Teste", Perfil.ATUANTE);
         otherPractitioner = person("Outro Atuante", Perfil.ATUANTE);
         link = link(practitioner);
         link(otherPractitioner);
         serviceUserId = serviceUsers.findAllByOrderByPessoaNomeAsc().getFirst().getId();
+    }
+
+    @Test
+    void receptionCannotAccessMonthlyForms() throws Exception {
+        mvc.perform(get("/api/monthly-forms/me").header(SessaoInterceptor.CABECALHO, id(reception)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
