@@ -23,6 +23,11 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,6 +76,91 @@ public class ReportService {
                 .sorted(Comparator.comparing(SupervisionsReport.Row::supervisorName).thenComparing(SupervisionsReport.Row::reference))
                 .toList();
         return new SupervisionsReport(coverage(period), rows);
+    }
+
+    public byte[] export(String type, LocalDate start, LocalDate end, ModalidadeTipo modality) {
+        String reportType = type.toLowerCase(java.util.Locale.ROOT);
+        List<String> lines = new java.util.ArrayList<>();
+        switch (reportType) {
+        case "management", "gestao" -> appendManagement(lines, management(start, end, modality));
+        case "interactions", "interacoes" -> appendInteractions(lines, interactions(start, end, modality));
+        case "supervisions", "supervisoes" -> appendSupervisions(lines, supervisions(start, end));
+        default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tipo de relatório inválido.");
+        }
+        return pdf(lines);
+    }
+
+    private static void appendManagement(List<String> lines, ManagementReport report) {
+        lines.add("RELATORIO DE GESTAO");
+        appendAttendance(lines, report.attendance());
+        appendActivities(lines, "ATIVIDADES NO SEPA", report.activities());
+        appendCoverage(lines, report.coverage());
+    }
+
+    private static void appendInteractions(List<String> lines, InteractionsReport report) {
+        lines.add("RELATORIO DE INTERACOES");
+        appendAttendance(lines, report.attendance());
+        appendActivities(lines, "ACOES FORA DO SEPA", report.actionsOutsideSepa());
+        appendCoverage(lines, report.coverage());
+    }
+
+    private static void appendSupervisions(List<String> lines, SupervisionsReport report) {
+        lines.add("RELATORIO DE SUPERVISOES");
+        lines.add("Supervisor | Referencia | Encontros | Participacoes");
+        report.rows().forEach(row -> lines.add("%s | %s | %d | %d".formatted(
+                row.supervisorName(), row.reference(), row.meetings(), row.participations())));
+        appendCoverage(lines, report.coverage());
+    }
+
+    private static void appendAttendance(List<String> lines, Attendance attendance) {
+        lines.add("ATENDIMENTOS");
+        lines.add("Usuarios unicos: " + attendance.uniqueUsers());
+        lines.add("Sessoes: " + attendance.sessions());
+        lines.add("Modalidade | Usuarios | Sessoes");
+        attendance.byModality().forEach(row -> lines.add("%s | %d | %d".formatted(
+                row.modality(), row.users(), row.sessions())));
+    }
+
+    private static void appendActivities(List<String> lines, String title, List<ActivitySummary> activities) {
+        lines.add(title);
+        lines.add("Categoria | Atividades | Participacoes");
+        activities.forEach(row -> lines.add("%s | %d | %d".formatted(
+                row.category(), row.activities(), row.participations())));
+    }
+
+    private static void appendCoverage(List<String> lines, Coverage coverage) {
+        lines.add("COBERTURA");
+        lines.add("Periodo: %s a %s".formatted(coverage.start(), coverage.end()));
+        lines.add("Ultima referencia validada: " + (coverage.lastValidatedReference() == null
+                ? "nenhuma" : coverage.lastValidatedReference()));
+        lines.add("Fichas pendentes: " + coverage.pendingForms());
+    }
+
+    private static byte[] pdf(List<String> lines) {
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10);
+                content.beginText();
+                content.newLineAtOffset(45, 750);
+                for (String line : lines) {
+                    content.showText(ascii(line));
+                    content.newLineAtOffset(0, -15);
+                }
+                content.endText();
+            }
+            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+            document.save(output);
+            return output.toByteArray();
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException("Não foi possível gerar o PDF do relatório.", exception);
+        }
+    }
+
+    private static String ascii(String value) {
+        return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replaceAll("[^\\x20-\\x7E]", "?");
     }
 
     private record Period(LocalDate start, LocalDate end) {

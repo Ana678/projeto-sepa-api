@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import br.ufrn.imd.sepa.config.ClockConfig;
 import br.ufrn.imd.sepa.entity.AtividadeColetiva;
@@ -133,6 +135,20 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.rows[0].reference").value("2031-11"))
                 .andExpect(jsonPath("$.rows[0].meetings").value(2))
                 .andExpect(jsonPath("$.rows[0].participations").value(10));
+    }
+
+    @Test
+    void exportsManagementReportAsPdfAttachment() throws Exception {
+        seedNovember();
+
+        mvc.perform(get("/api/reports/management/exportar" + period()).header(SessaoInterceptor.CABECALHO, id(manager)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition",
+                        org.hamcrest.Matchers.containsString("attachment")))
+                .andExpect(result -> assertTrue(result.getResponse().getContentAsByteArray().length > 4))
+                .andExpect(result -> assertTrue(new String(result.getResponse().getContentAsByteArray(), 0, 4,
+                        java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF")));
     }
 
     @Test
